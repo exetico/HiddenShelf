@@ -199,12 +199,12 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const stop = () =>
-        wrapper.findAll("button").find((b) => b.text() === "Unshare with everyone");
+        wrapper.findAll("button").find((b) => b.text() === "Remove all access");
 
       await stop().trigger("click");
       const dialog = useDialogStore();
       expect(dialog.current).toMatchObject({
-        title: 'Unshare "Team links" with everyone?',
+        title: 'Remove all access to "Team links"?',
         danger: true,
       });
       dialog.close(false);
@@ -331,7 +331,7 @@ describe("SharingView", () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
       const wrapper = mountSharing();
       await flushPromises();
-      await wrapper.findAll("button").find((b) => b.text() === "Unshare with everyone").trigger("click");
+      await wrapper.findAll("button").find((b) => b.text() === "Remove all access").trigger("click");
       expect(useDialogStore().current.message).toContain("nobody loses access");
       useDialogStore().close(false);
     });
@@ -392,7 +392,7 @@ describe("SharingView", () => {
       await flushPromises();
       await wrapper.find('[data-testid="remove-person-everywhere"]').trigger("click");
       const dialog = useDialogStore();
-      expect(dialog.current.title).toBe("Remove a@example.com from all categories?");
+      expect(dialog.current.title).toBe("Remove a@example.com's access to every category?");
       expect(dialog.current.message).toContain('"Recipes", "Work"');
       dialog.close(true);
       await flushPromises();

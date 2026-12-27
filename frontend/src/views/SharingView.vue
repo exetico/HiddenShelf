@@ -157,11 +157,11 @@ async function removeOwnedMember(share, member) {
 
 async function stopSharing(share) {
   const ok = await dialog.confirm({
-    title: `Unshare "${share.name}" with everyone?`,
+    title: `Remove all access to "${share.name}"?`,
     message: share.members.length
       ? "Everyone who joined loses access, and the share link stops working."
       : "Nobody has joined, so nobody loses access. The share link stops working.",
-    confirmText: "Unshare",
+    confirmText: "Remove all access",
     danger: true,
     icon: "mdi-link-variant-off",
   });
@@ -170,7 +170,7 @@ async function stopSharing(share) {
     await sharesApi.removeSharing(share.id);
     ownedShares.value = ownedShares.value.filter((s) => s.id !== share.id);
     await appStore.loadCategories();
-    toastStore.success(`Stopped sharing ${share.name}`);
+    toastStore.success(`Removed all access to ${share.name}`);
   } catch (e) {
     toastStore.error(e.message || "Failed to stop sharing");
   }
@@ -179,7 +179,7 @@ async function stopSharing(share) {
 async function removePersonEverywhere(person) {
   const names = person.items.map((i) => `"${i.share.name}"`).join(", ");
   const ok = await dialog.confirm({
-    title: `Remove ${person.email} from all categories?`,
+    title: `Remove ${person.email}'s access to every category?`,
     message: `They lose access to ${names}. To let them back in, send them a new share link.`,
     confirmText: "Remove access",
     danger: true,
@@ -387,12 +387,12 @@ async function leaveShared(category) {
               </button>
               <button
                 :class="OUTLINE"
-                :title="`Stop sharing ${share.name} with everyone; the link stops working and everyone who joined loses access`"
-                data-testid="unshare"
+                :title="`Remove everyone's access to ${share.name}; the link stops working too`"
+                data-testid="remove-all-access"
                 @click="stopSharing(share)"
               >
                 <i class="mdi mdi-link-variant-off" aria-hidden="true"></i>
-                Unshare with everyone
+                Remove all access
               </button>
             </div>
           </div>
@@ -461,7 +461,7 @@ async function leaveShared(category) {
                   @click="removePersonEverywhere(person)"
                 >
                   <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
-                  Remove from all categories
+                  Remove access everywhere
                 </button>
               </div>
             </div>

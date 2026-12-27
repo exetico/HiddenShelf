@@ -192,9 +192,9 @@ async function removeMember(memberId) {
 async function removeSharing() {
   if (!shareCategory.value) return;
   const ok = await useDialogStore().confirm({
-    title: `Stop sharing "${shareCategory.value.name}"?`,
+    title: `Remove all access to "${shareCategory.value.name}"?`,
     message: "Everyone who joined loses access, and the share link stops working.",
-    confirmText: "Stop sharing",
+    confirmText: "Remove all access",
     danger: true,
     icon: "mdi-link-variant-off",
   });
@@ -203,9 +203,9 @@ async function removeSharing() {
     await sharesApi.removeSharing(shareCategory.value.id);
     shareData.value = null;
     shareMembers.value = [];
-    toastStore.success("Sharing removed");
+    toastStore.success(`Removed all access to ${shareCategory.value.name}`);
   } catch (e) {
-    toastStore.error(e.message || "Failed to remove sharing");
+    toastStore.error(e.message || "Couldn't remove access");
   }
 }
 
@@ -668,11 +668,11 @@ const shareBackdrop = backdropClose(() => (showShareModal.value = false));
               New link
             </button>
             <button
-              title="Stop sharing this category"
+              title="Remove everyone's access to this category; the link stops working too"
               class="w-full px-4 py-2 rounded-md border border-red-400 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 text-sm"
               @click="removeSharing"
             >
-              Remove Sharing
+              Remove all access
             </button>
           </div>
         </div>
