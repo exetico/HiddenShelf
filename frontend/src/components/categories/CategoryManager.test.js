@@ -11,6 +11,7 @@ vi.mock("@/services/api/sharesApi", () => ({
     getCategoryShare: vi.fn(),
     createCategoryShare: vi.fn(),
     resetShareCode: vi.fn(),
+    endShareLink: vi.fn(),
     removeMember: vi.fn(),
     removeSharing: vi.fn(),
   },
@@ -282,6 +283,19 @@ describe("CategoryManager", () => {
       await openShareFor(wrapper, { share_code: "old", mode: "week", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true });
       expect(wrapper.find('[data-testid="share-status"]').text()).toContain("ended");
       expect(wrapper.find("input[readonly]").exists()).toBe(false);
+      expect(wrapper.find('[data-testid="reset-share"]').exists()).toBe(true);
+    });
+
+    it("turns the link off and hides it, keeping the share", async () => {
+      sharesApi.endShareLink.mockResolvedValue({ share_code: "dead", mode: "once", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true });
+      const wrapper = mountManager();
+      await openShareFor(wrapper);
+      await wrapper.find('[data-testid="turn-off-link"]').trigger("click");
+      await flushPromises();
+      expect(sharesApi.endShareLink).toHaveBeenCalledWith(1);
+      expect(sharesApi.removeSharing).not.toHaveBeenCalled();
+      expect(wrapper.find("input[readonly]").exists()).toBe(false);
+      expect(wrapper.find('[data-testid="turn-off-link"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="reset-share"]').exists()).toBe(true);
     });
 

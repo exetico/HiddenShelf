@@ -4,6 +4,8 @@
  * /public/app/index.html#/route.
  */
 
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createTestApp, cleanup } from "./helpers.js";
 import { getDb } from "../src/lib/database.js";
@@ -26,6 +28,17 @@ describe("App shell routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain('<div id="app"></div>');
+  });
+
+  it("serves every page the app's router has, so a reload never 404s", () => {
+    const router = fs.readFileSync(
+      fileURLToPath(new URL("../../frontend/src/router/index.js", import.meta.url)),
+      "utf-8",
+    );
+    // Plain page paths only: not the catch-all (/:pathMatch) or redirects' targets
+    const paths = [...router.matchAll(/path:\s*"(\/[^":]*)"/g)].map((m) => m[1]);
+    expect(paths).toContain("/sharing");
+    for (const path of paths) expect(APP_ROUTES).toContain(path);
   });
 
   it("points the share preview image at SITE_URL, as crawlers need", async () => {

@@ -186,7 +186,7 @@ export const FAQ = [
   },
   {
     q: "How do I share a whole category?",
-    a: "Open Manage categories on the Edit page and share the category. You get a code and a link; people who open it can see the category read-only until you revoke it. Pick One person (the link stops working as soon as someone joins, and a new one shows up for the next person) or Anyone for 7 days. Every share link ends after 7 days, but people who already joined keep access. When a link has ended, open Sharing from the menu behind your initials and tap New link next to the category to make and copy a fresh one, or Stop sharing to remove it.",
+    a: "Open Manage categories on the Edit page and share the category. You get a code and a link; people who open it can see the category read-only until you revoke it. Pick One person (the link stops working as soon as someone joins, and a new one shows up for the next person) or Anyone for 7 days. Every share link ends after 7 days, but people who already joined keep access. When a link has ended, open Sharing from the menu behind your initials and tap New link next to the category to make and copy a fresh one, or Remove all access to end the share for everyone. To stop new people joining but keep everyone who already joined, tap Turn off link; New link turns it on again. To take one person's access away and keep sharing with the rest, tap Remove access next to their email.",
   },
   {
     q: "Where do I see what I share, and what is shared with me?",

@@ -15,6 +15,7 @@ vi.mock("@/services/api/sharesApi", () => ({
     removeMember: vi.fn().mockResolvedValue({}),
     removeSharing: vi.fn().mockResolvedValue({}),
     resetShareCode: vi.fn(),
+    endShareLink: vi.fn(),
   },
 }));
 vi.mock("@/services/api/categoriesApi", () => ({
@@ -181,11 +182,11 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       expect(wrapper.text()).toContain("Team links");
-      expect(wrapper.text()).toContain("2 people joined");
+      expect(wrapper.text()).toContain("2 people can see it");
 
       const remove = wrapper
         .findAll("button")
-        .find((b) => b.text() === "Remove");
+        .find((b) => b.text() === "Remove access");
       await remove.trigger("click");
       expect(useDialogStore().current.title).toBe("Remove a@example.com?");
       useDialogStore().close(true);
@@ -199,12 +200,12 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const stop = () =>
-        wrapper.findAll("button").find((b) => b.text() === "Stop sharing");
+        wrapper.findAll("button").find((b) => b.text() === "Remove all access");
 
       await stop().trigger("click");
       const dialog = useDialogStore();
       expect(dialog.current).toMatchObject({
-        title: 'Stop sharing "Team links"?',
+        title: 'Remove all access to "Team links"?',
         danger: true,
       });
       dialog.close(false);
@@ -274,7 +275,7 @@ describe("SharingView", () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
       const wrapper = mountSharing();
       await flushPromises();
-      expect(wrapper.find('[data-testid="owned-share-badge"]').text()).toBe("Link ended");
+      expect(wrapper.find('[data-testid="owned-share-badge"]').text()).toBe("Link off");
       expect(wrapper.find('[data-testid="owned-share-status"]').text()).toBe("Make a new link to invite someone.");
       expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="renew-share"]').text()).toContain("New link");
@@ -331,7 +332,7 @@ describe("SharingView", () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
       const wrapper = mountSharing();
       await flushPromises();
-      await wrapper.findAll("button").find((b) => b.text() === "Stop sharing").trigger("click");
+      await wrapper.findAll("button").find((b) => b.text() === "Remove all access").trigger("click");
       expect(useDialogStore().current.message).toContain("nobody loses access");
       useDialogStore().close(false);
     });
@@ -345,12 +346,12 @@ describe("SharingView", () => {
       { id: 3, name: "Empty", share_code: "c", mode: "once", expires_at: soon(2), members: [] },
     ];
 
-    it("puts a badge by each name: days left, or Link ended", async () => {
+    it("puts a badge by each name: days left, or Link off", async () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce(shares());
       const wrapper = mountSharing();
       await flushPromises();
       const badges = wrapper.findAll('[data-testid="owned-share-badge"]');
-      expect(badges.map((b) => b.text())).toEqual(["5 days left", "Link ended", "2 days left"]);
+      expect(badges.map((b) => b.text())).toEqual(["5 days left", "Link off", "2 days left"]);
       expect(badges[1].classes()).toContain("bg-amber-100");
     });
 
@@ -359,7 +360,7 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const button = wrapper.find('[aria-label="Remove b@example.com from Recipes"]');
-      expect(button.text()).toBe("Remove");
+      expect(button.text()).toBe("Remove access");
       expect(button.classes()).toContain("border");
     });
 
@@ -392,13 +393,52 @@ describe("SharingView", () => {
       await flushPromises();
       await wrapper.find('[data-testid="remove-person-everywhere"]').trigger("click");
       const dialog = useDialogStore();
-      expect(dialog.current.title).toBe("Remove a@example.com from everything?");
+      expect(dialog.current.title).toBe("Remove a@example.com's access to every category?");
       expect(dialog.current.message).toContain('"Recipes", "Work"');
       dialog.close(true);
       await flushPromises();
       expect(sharesApi.removeMember).toHaveBeenCalledWith(1, 12);
       expect(sharesApi.removeMember).toHaveBeenCalledWith(2, 13);
       expect(wrapper.findAll('[data-testid="share-person"]').map((p) => p.find("p").text())).toEqual(["b@example.com"]);
+    });
+  });
+
+  describe("turning a link off", () => {
+    const live = () => ({
+      id: 5, name: "Team", share_code: "live", mode: "week",
+      expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      members: [{ id: 11, email: "a@example.com" }],
+    });
+
+    it("ends the link but keeps the people, and New link turns it on again", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce([live()]);
+      sharesApi.endShareLink.mockResolvedValueOnce({
+        share_code: "dead", mode: "week", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true,
+      });
+      const wrapper = mountSharing();
+      await flushPromises();
+      await wrapper.find('[data-testid="turn-off-link"]').trigger("click");
+      await flushPromises();
+      expect(sharesApi.endShareLink).toHaveBeenCalledWith(5);
+      expect(sharesApi.removeSharing).not.toHaveBeenCalled();
+      expect(wrapper.find('[data-testid="owned-share-badge"]').text()).toBe("Link off");
+      expect(wrapper.text()).toContain("a@example.com");
+      expect(wrapper.find('[data-testid="turn-off-link"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="renew-share"]').exists()).toBe(true);
+      const { useToastStore } = await import("@/stores/toast");
+      expect(useToastStore().items.at(-1).message).toBe("Link turned off. People who joined keep access.");
+    });
+
+    it("offers Turn off link only while the link works", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce([
+        live(),
+        { ...live(), id: 6, name: "Old", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true },
+      ]);
+      const wrapper = mountSharing();
+      await flushPromises();
+      const rows = wrapper.findAll('[data-testid="owned-share"]');
+      expect(rows[0].find('[data-testid="turn-off-link"]').exists()).toBe(true);
+      expect(rows[1].find('[data-testid="turn-off-link"]').exists()).toBe(false);
     });
   });
 
