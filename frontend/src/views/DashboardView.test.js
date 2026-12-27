@@ -220,7 +220,7 @@ describe("DashboardView", () => {
   });
 
   describe("Sharing card", () => {
-    it("counts categories shared by and with me and opens the sharing section", async () => {
+    it("counts categories shared by and with me and opens the Sharing page", async () => {
       const appStore = useAppStore();
       appStore.categories = [{ id: 1, is_shared: 1 }, { id: 2, is_shared: 0 }];
       appStore.sharedCategories = [{ id: 9 }, { id: 10 }];
@@ -229,10 +229,7 @@ describe("DashboardView", () => {
       expect(card.text()).toContain("1 shared by you");
       expect(card.text()).toContain("2 shared with you");
       await card.trigger("click");
-      expect(mockPush).toHaveBeenCalledWith({
-        name: "profile",
-        query: { section: "sharing" },
-      });
+      expect(mockPush).toHaveBeenCalledWith({ name: "sharing" });
     });
   });
 

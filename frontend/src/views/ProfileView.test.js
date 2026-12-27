@@ -18,6 +18,7 @@ vi.mock("@/services/api/sharesApi", () => ({
     getCategoryShare: vi.fn().mockResolvedValue({ share: null }),
     removeMember: vi.fn().mockResolvedValue({}),
     removeSharing: vi.fn().mockResolvedValue({}),
+    resetShareCode: vi.fn(),
   },
 }));
 vi.mock("@/services/api/linksApi", () => ({
@@ -62,7 +63,6 @@ vi.mock("@/services/api/linkVisitsApi", () => ({
   linkVisitsApi: { getSummary: vi.fn().mockResolvedValue({ total_visits: 0, days: 30, summary: [] }) },
 }));
 
-import { sharesApi } from "@/services/api/sharesApi";
 import { accountApi } from "@/services/api/accountApi";
 import { settingsApi } from "@/services/api/settingsApi";
 
@@ -173,6 +173,12 @@ describe("ProfileView", () => {
     expect(useToastStore().items.at(-1).message).toMatch(/bookmarks bar/);
   });
 
+  it("leaves sharing to the Sharing page", () => {
+    const wrapper = mountProfile();
+    expect(wrapper.find("#sharing").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Shared by you");
+  });
+
   it("leaves server updates to the Admin page", async () => {
     useAuthStore().canUpdate = true;
     expect(mountProfile().find('[data-testid="server-updates"]').exists()).toBe(false);
@@ -198,71 +204,6 @@ describe("ProfileView", () => {
     appStore.appConfig = { app_version: "", site_name: "Hidden Shelf" };
     const wrapper = mountProfile();
     expect(wrapper.text()).not.toContain("Hidden Shelf v");
-  });
-
-  it("shows verify button for share code input", () => {
-    const wrapper = mountProfile();
-    const verifyBtn = wrapper
-      .findAll("button")
-      .filter((b) => b.text().includes("Verify"));
-    expect(verifyBtn.length).toBeGreaterThan(0);
-  });
-
-  it("shows share code input with URL placeholder", () => {
-    const wrapper = mountProfile();
-    const input = wrapper.find('input[placeholder="Share code or URL"]');
-    expect(input.exists()).toBe(true);
-  });
-
-  it("shows error on invalid share code verification", async () => {
-    sharesApi.verifyShareCode.mockRejectedValue(new Error("Invalid code"));
-
-    const wrapper = mountProfile();
-    const input = wrapper.find('input[placeholder="Share code or URL"]');
-    await input.setValue("badcode");
-    await wrapper.find("form").trigger("submit");
-    await flushPromises();
-
-    expect(wrapper.text()).toContain("Invalid code");
-  });
-
-  it("shows join preview modal on successful verification", async () => {
-    sharesApi.verifyShareCode.mockResolvedValue({
-      category_name: "Shared Links",
-      icon: "mdi-folder",
-      color: "#ff0000",
-      owner_email: "owner@example.com",
-      link_count: 42,
-    });
-
-    const wrapper = mountProfile();
-    const input = wrapper.find('input[placeholder="Share code or URL"]');
-    await input.setValue("abc123");
-    await wrapper.find("form").trigger("submit");
-    await flushPromises();
-
-    expect(wrapper.text()).toContain("Join Shared Category");
-    expect(wrapper.text()).toContain("Shared Links");
-    expect(wrapper.text()).toContain("owner@example.com");
-    expect(wrapper.text()).toContain("42 links");
-  });
-
-  it("extracts share code from full URL", async () => {
-    sharesApi.verifyShareCode.mockResolvedValue({
-      category_name: "Test",
-      owner_email: "x@y.com",
-      link_count: 1,
-    });
-
-    const wrapper = mountProfile();
-    const input = wrapper.find('input[placeholder="Share code or URL"]');
-    await input.setValue(
-      "https://example.com/public/app/index.html#/login?share=mycode123",
-    );
-    await wrapper.find("form").trigger("submit");
-    await flushPromises();
-
-    expect(sharesApi.verifyShareCode).toHaveBeenCalledWith("mycode123");
   });
 
   it("shows Danger Zone toggle button", () => {
@@ -307,37 +248,6 @@ describe("ProfileView", () => {
     ).toBe(true);
   });
 
-  it("lists shared categories with leave buttons", () => {
-    const appStore = useAppStore();
-    appStore.sharedCategories = [
-      { id: 5, name: "Shared Stuff", owner_email: "friend@example.com" },
-    ];
-
-    const wrapper = mountProfile();
-    expect(wrapper.text()).toContain("Shared Stuff");
-    expect(wrapper.text()).toContain("friend@example.com");
-
-    const leaveBtn = wrapper
-      .findAll("button")
-      .filter((b) => b.text() === "Leave");
-    expect(leaveBtn.length).toBeGreaterThan(0);
-  });
-
-  it("asks before leaving a shared category", async () => {
-    const appStore = useAppStore();
-    appStore.sharedCategories = [
-      { id: 5, name: "Shared Stuff", owner_email: "friend@example.com" },
-    ];
-    appStore.leaveSharedCategory = vi.fn();
-    const wrapper = mountProfile();
-    await wrapper.findAll("button").find((b) => b.text() === "Leave").trigger("click");
-    expect(useDialogStore().current.title).toBe('Leave "Shared Stuff"?');
-    expect(appStore.leaveSharedCategory).not.toHaveBeenCalled();
-    useDialogStore().close(true);
-    await flushPromises();
-    expect(appStore.leaveSharedCategory).toHaveBeenCalledWith(5);
-  });
-
   describe("Sign out everywhere else", () => {
     it("says how many other devices are signed in and signs them out after asking", async () => {
       const wrapper = mountProfile();
@@ -378,140 +288,6 @@ describe("ProfileView", () => {
       expect(assign).toHaveBeenCalledWith(expect.stringMatching(/login\?deleted=1$/));
       vi.unstubAllGlobals();
     });
-  });
-
-  describe("Shared by you", () => {
-    const share = () => ({
-      id: 5,
-      name: "Team links",
-      share_code: "abc",
-      mode: "once",
-      expires_at: new Date(Date.now() + 3 * 86_400_000 - 1000).toISOString(),
-      members: [
-        { id: 11, email: "a@example.com" },
-        { id: 12, email: "b@example.com" },
-      ],
-    });
-
-    it("explains how to share when nothing is shared", async () => {
-      sharesApi.listOwnedShares.mockResolvedValueOnce([]);
-      const wrapper = mountProfile();
-      await flushPromises();
-      expect(wrapper.text()).toContain("You aren't sharing any categories");
-    });
-
-    it("lists own shares with members and removes one", async () => {
-      sharesApi.listOwnedShares.mockResolvedValueOnce([share()]);
-      const wrapper = mountProfile();
-      await flushPromises();
-      expect(wrapper.text()).toContain("Team links");
-      expect(wrapper.text()).toContain("2 people joined");
-
-      const remove = wrapper
-        .findAll("button")
-        .find((b) => b.text() === "Remove");
-      await remove.trigger("click");
-      expect(useDialogStore().current.title).toBe("Remove a@example.com?");
-      useDialogStore().close(true);
-      await flushPromises();
-      expect(sharesApi.removeMember).toHaveBeenCalledWith(5, 11);
-      expect(wrapper.text()).not.toContain("a@example.com");
-    });
-
-    it("asks before it stops sharing", async () => {
-      sharesApi.listOwnedShares.mockResolvedValueOnce([share()]);
-      const wrapper = mountProfile();
-      await flushPromises();
-      const stop = () =>
-        wrapper.findAll("button").find((b) => b.text() === "Stop sharing");
-
-      await stop().trigger("click");
-      const dialog = useDialogStore();
-      expect(dialog.current).toMatchObject({
-        title: 'Stop sharing "Team links"?',
-        danger: true,
-      });
-      dialog.close(false);
-      await flushPromises();
-      expect(sharesApi.removeSharing).not.toHaveBeenCalled();
-
-      await stop().trigger("click");
-      dialog.close(true);
-      await flushPromises();
-      expect(sharesApi.removeSharing).toHaveBeenCalledWith(5);
-      expect(wrapper.text()).not.toContain("Team links");
-    });
-  });
-
-  describe("Shared categories card", () => {
-    it("explains what sharing does", async () => {
-      const wrapper = mountProfile();
-      await flushPromises();
-      const text = wrapper.text();
-      expect(text).toContain("Share a category to let other Hidden Shelf users");
-      expect(text).toContain("read-only");
-      expect(text).toContain("Shared with you");
-    });
-
-    it("copies the share URL for one of my shares", async () => {
-      const writeText = vi.fn().mockResolvedValue();
-      Object.assign(navigator, { clipboard: { writeText } });
-      sharesApi.listOwnedShares.mockResolvedValueOnce([
-        { id: 5, name: "Team", share_code: "xyz", mode: "once", expires_at: new Date(Date.now() + 86_400_000).toISOString(), members: [] },
-      ]);
-      const wrapper = mountProfile();
-      await flushPromises();
-      await wrapper.find('[aria-label="Copy share link for Team"]').trigger("click");
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringMatching(/\/login\?share=xyz$/),
-      );
-      expect(wrapper.text()).toContain("0 people joined");
-    });
-
-    it("copies the current link, since a link is used up when someone joins", async () => {
-      const writeText = vi.fn().mockResolvedValue();
-      Object.assign(navigator, { clipboard: { writeText } });
-      sharesApi.listOwnedShares.mockResolvedValueOnce([
-        { id: 5, name: "Team", share_code: "used", mode: "once", expires_at: new Date(Date.now() + 86_400_000).toISOString(), members: [] },
-      ]);
-      sharesApi.getCategoryShare.mockResolvedValueOnce({
-        share: { share_code: "fresh" },
-      });
-      const wrapper = mountProfile();
-      await flushPromises();
-      await wrapper.find('[aria-label="Copy share link for Team"]').trigger("click");
-      await flushPromises();
-      expect(sharesApi.getCategoryShare).toHaveBeenCalledWith(5);
-      expect(writeText).toHaveBeenCalledWith(
-        expect.stringMatching(/\/login\?share=fresh$/),
-      );
-    });
-  });
-
-  it("won't copy a share link that has ended", async () => {
-    const writeText = vi.fn().mockResolvedValue();
-    Object.assign(navigator, { clipboard: { writeText } });
-    sharesApi.listOwnedShares.mockResolvedValueOnce([
-      { id: 5, name: "Team", share_code: "old", mode: "week", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true, members: [] },
-    ]);
-    const wrapper = mountProfile();
-    await flushPromises();
-    expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("ended");
-    await wrapper.find('[aria-label="Copy share link for Team"]').trigger("click");
-    await flushPromises();
-    expect(writeText).not.toHaveBeenCalled();
-  });
-
-  it("scrolls to the sharing card when opened from the dashboard", async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    mockRoute.query = { section: "sharing" };
-    const wrapper = mountProfile();
-    await flushPromises();
-    expect(scrollIntoView).toHaveBeenCalled();
-    expect(scrollIntoView.mock.instances[0].id).toBe("sharing");
-    mockRoute.query = {};
-    wrapper.unmount();
   });
 
   it("opens import/export straight away when sent from the dashboard", async () => {

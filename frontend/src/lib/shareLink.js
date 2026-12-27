@@ -20,9 +20,18 @@ export function shareEnded(share, now = Date.now()) {
   return daysLeft(share.expires_at, now) === 0;
 }
 
-/** "Works for one person · ends in 5 days", or "This link has ended". */
+/**
+ * "Works for one person · ends in 5 days", or words for an ended link.
+ * Only the invite link ends: people who already joined keep access, so an
+ * ended link with members says so rather than sounding like a lock-out.
+ */
 export function shareStatus(share, now = Date.now()) {
-  if (shareEnded(share, now)) return "This link has ended. Make a new one to share again.";
+  if (shareEnded(share, now)) {
+    const joined = share?.members?.length || 0;
+    return joined
+      ? "Invite link ended · people who joined still have access"
+      : "Invite link ended · make a new one to invite someone";
+  }
   const who = share.mode === "week" ? "Anyone with it can join" : "Works for one person";
   const left = daysLeft(share.expires_at, now);
   return `${who} · ends ${left === 1 ? "within a day" : `in ${left} days`}`;

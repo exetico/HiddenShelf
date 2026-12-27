@@ -129,7 +129,7 @@ describe("TopNav", () => {
       expect(mountNav().find('[data-testid="nav-admin"]').exists()).toBe(false);
     });
 
-    it("opens from the initials button with Settings and Log out", async () => {
+    it("opens from the initials button with Settings, Sharing and Log out", async () => {
       const wrapper = mountNav();
       const button = wrapper.find('[data-testid="profile-button"]');
       expect(button.attributes("aria-haspopup")).toBe("menu");
@@ -137,14 +137,14 @@ describe("TopNav", () => {
       expect(wrapper.find('[role="menu"]').exists()).toBe(false);
       await openMenu(wrapper);
       expect(button.attributes("aria-expanded")).toBe("true");
-      expect(items(wrapper)).toEqual(["Settings", "Log out"]);
+      expect(items(wrapper)).toEqual(["Settings", "Sharing", "Log out"]);
       expect(wrapper.find('[role="menu"]').text()).toContain("t@example.com");
     });
 
     it("adds Admin for admins only", async () => {
       useAuthStore().canUpdate = true;
       const wrapper = await openMenu(mountNav());
-      expect(items(wrapper)).toEqual(["Settings", "Admin", "Log out"]);
+      expect(items(wrapper)).toEqual(["Settings", "Sharing", "Admin", "Log out"]);
       await wrapper.find('[data-testid="menu-admin"]').trigger("click");
       expect(mockPush).toHaveBeenCalledWith({ name: "admin" });
       expect(wrapper.find('[role="menu"]').exists()).toBe(false);
@@ -154,6 +154,13 @@ describe("TopNav", () => {
       const wrapper = await openMenu(mountNav());
       await wrapper.find('[data-testid="menu-settings"]').trigger("click");
       expect(mockPush).toHaveBeenCalledWith({ name: "profile" });
+      expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+    });
+
+    it("goes to the sharing page from Sharing", async () => {
+      const wrapper = await openMenu(mountNav());
+      await wrapper.find('[data-testid="menu-sharing"]').trigger("click");
+      expect(mockPush).toHaveBeenCalledWith({ name: "sharing" });
       expect(wrapper.find('[role="menu"]').exists()).toBe(false);
     });
 
@@ -183,11 +190,11 @@ describe("TopNav", () => {
       const wrapper = mount(TopNav, { global: { plugins: [pinia] }, attachTo: document.body });
       await openMenu(wrapper);
       await wrapper.vm.$nextTick();
-      const [settings, admin, logout] = wrapper.findAll('[role="menuitem"]').map((b) => b.element);
+      const [settings, sharing, , logout] = wrapper.findAll('[role="menuitem"]').map((b) => b.element);
       expect(document.activeElement).toBe(settings);
       const menu = wrapper.find('[data-testid="profile-menu"]');
       await menu.trigger("keydown", { key: "ArrowDown" });
-      expect(document.activeElement).toBe(admin);
+      expect(document.activeElement).toBe(sharing);
       await menu.trigger("keydown", { key: "ArrowUp" });
       await menu.trigger("keydown", { key: "ArrowUp" });
       expect(document.activeElement).toBe(logout);

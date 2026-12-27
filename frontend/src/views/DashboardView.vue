@@ -249,7 +249,7 @@ const topVisitedLinks = computed(() =>
       <button
         class="max-sm:col-span-2 p-3 sm:p-4 rounded-lg bg-white dark:bg-brand-900 border border-gray-200 dark:border-brand-800 text-left hover:border-brand-500"
         title="See what you share and what is shared with you"
-        @click="router.push({ name: 'profile', query: { section: 'sharing' } })"
+        @click="router.push({ name: 'sharing' })"
       >
         <h2 class="font-semibold">
           <i class="mdi mdi-account-group-outline mr-1"></i>Sharing

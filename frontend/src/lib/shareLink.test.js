@@ -25,4 +25,13 @@ describe("share link words", () => {
     expect(shareStatus({ mode: "week", expires_at: inDays(0.5) }, now)).toBe("Anyone with it can join · ends within a day");
     expect(shareStatus({ mode: "week", expires_at: inDays(-1) }, now)).toMatch(/ended/);
   });
+
+  it("says people who joined keep access after the invite link ends", () => {
+    expect(shareStatus({ expires_at: inDays(-1), members: [{ id: 1 }] }, now)).toBe(
+      "Invite link ended · people who joined still have access",
+    );
+    expect(shareStatus({ expires_at: inDays(-1), members: [] }, now)).toBe(
+      "Invite link ended · make a new one to invite someone",
+    );
+  });
 });

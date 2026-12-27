@@ -582,11 +582,11 @@ const shareBackdrop = backdropClose(() => (showShareModal.value = false));
         <div v-else-if="shareData">
           <p
             class="text-xs mb-3"
-            :class="shareEnded(shareData) ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-brand-400'"
+            :class="shareEnded(shareData) ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-brand-400'"
             data-testid="share-status"
           >
             <i class="mdi" :class="shareEnded(shareData) ? 'mdi-timer-off-outline' : 'mdi-shield-check-outline'"></i>
-            {{ shareStatus(shareData) }}
+            {{ shareStatus({ ...shareData, members: shareMembers }) }}
           </p>
           <template v-if="!shareEnded(shareData)">
           <p class="text-sm text-gray-600 dark:text-brand-300 mb-3">
