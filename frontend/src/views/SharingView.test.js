@@ -181,11 +181,11 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       expect(wrapper.text()).toContain("Team links");
-      expect(wrapper.text()).toContain("2 people joined");
+      expect(wrapper.text()).toContain("2 people can see it");
 
       const remove = wrapper
         .findAll("button")
-        .find((b) => b.text() === "Remove");
+        .find((b) => b.text() === "Remove access");
       await remove.trigger("click");
       expect(useDialogStore().current.title).toBe("Remove a@example.com?");
       useDialogStore().close(true);
@@ -199,12 +199,12 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const stop = () =>
-        wrapper.findAll("button").find((b) => b.text() === "Stop sharing");
+        wrapper.findAll("button").find((b) => b.text() === "Unshare with everyone");
 
       await stop().trigger("click");
       const dialog = useDialogStore();
       expect(dialog.current).toMatchObject({
-        title: 'Stop sharing "Team links"?',
+        title: 'Unshare "Team links" with everyone?',
         danger: true,
       });
       dialog.close(false);
@@ -331,7 +331,7 @@ describe("SharingView", () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
       const wrapper = mountSharing();
       await flushPromises();
-      await wrapper.findAll("button").find((b) => b.text() === "Stop sharing").trigger("click");
+      await wrapper.findAll("button").find((b) => b.text() === "Unshare with everyone").trigger("click");
       expect(useDialogStore().current.message).toContain("nobody loses access");
       useDialogStore().close(false);
     });
@@ -359,7 +359,7 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const button = wrapper.find('[aria-label="Remove b@example.com from Recipes"]');
-      expect(button.text()).toBe("Remove");
+      expect(button.text()).toBe("Remove access");
       expect(button.classes()).toContain("border");
     });
 
@@ -392,7 +392,7 @@ describe("SharingView", () => {
       await flushPromises();
       await wrapper.find('[data-testid="remove-person-everywhere"]').trigger("click");
       const dialog = useDialogStore();
-      expect(dialog.current.title).toBe("Remove a@example.com from everything?");
+      expect(dialog.current.title).toBe("Remove a@example.com from all categories?");
       expect(dialog.current.message).toContain('"Recipes", "Work"');
       dialog.close(true);
       await flushPromises();

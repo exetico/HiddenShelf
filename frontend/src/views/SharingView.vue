@@ -94,7 +94,7 @@ useReconnect(loadOwnedShares);
 function joinedText(share) {
   const n = share.members.length;
   if (!n) return "Nobody has joined yet";
-  return `${n} ${n === 1 ? "person" : "people"} joined`;
+  return `${n} ${n === 1 ? "person" : "people"} can see it`;
 }
 
 const shareUrl = (share) => appUrl(`/login?share=${share.share_code}`);
@@ -141,7 +141,7 @@ async function removeOwnedMember(share, member) {
   const ok = await dialog.confirm({
     title: `Remove ${member.email}?`,
     message: `They lose access to "${share.name}". To let them back in, send them a new share link.`,
-    confirmText: "Remove",
+    confirmText: "Remove access",
     danger: true,
     icon: "mdi-account-remove-outline",
   });
@@ -157,11 +157,11 @@ async function removeOwnedMember(share, member) {
 
 async function stopSharing(share) {
   const ok = await dialog.confirm({
-    title: `Stop sharing "${share.name}"?`,
+    title: `Unshare "${share.name}" with everyone?`,
     message: share.members.length
       ? "Everyone who joined loses access, and the share link stops working."
       : "Nobody has joined, so nobody loses access. The share link stops working.",
-    confirmText: "Stop sharing",
+    confirmText: "Unshare",
     danger: true,
     icon: "mdi-link-variant-off",
   });
@@ -179,9 +179,9 @@ async function stopSharing(share) {
 async function removePersonEverywhere(person) {
   const names = person.items.map((i) => `"${i.share.name}"`).join(", ");
   const ok = await dialog.confirm({
-    title: `Remove ${person.email} from everything?`,
+    title: `Remove ${person.email} from all categories?`,
     message: `They lose access to ${names}. To let them back in, send them a new share link.`,
-    confirmText: "Remove",
+    confirmText: "Remove access",
     danger: true,
     icon: "mdi-account-remove-outline",
   });
@@ -302,7 +302,7 @@ async function leaveShared(category) {
             </button>
           </div>
         </div>
-        <p class="text-sm text-gray-500 dark:text-brand-400">
+        <p class="mt-3 text-sm text-gray-500 dark:text-brand-400">
           To share another category, go to Edit, open
           <strong>Manage categories</strong> and press the
           <i class="mdi mdi-share-variant" aria-hidden="true"></i> share icon
@@ -387,10 +387,12 @@ async function leaveShared(category) {
               </button>
               <button
                 :class="OUTLINE"
-                :title="`Stop sharing ${share.name}; people who joined lose access`"
+                :title="`Stop sharing ${share.name} with everyone; the link stops working and everyone who joined loses access`"
+                data-testid="unshare"
                 @click="stopSharing(share)"
               >
-                Stop sharing
+                <i class="mdi mdi-link-variant-off" aria-hidden="true"></i>
+                Unshare with everyone
               </button>
             </div>
           </div>
@@ -408,15 +410,15 @@ async function leaveShared(category) {
                 class="py-1.5 flex items-center gap-2 text-sm"
                 data-testid="owned-share-member"
               >
-                <span class="flex-1 min-w-0 break-all">{{ member.email }}</span>
+                <span class="flex-1 min-w-0 truncate" :title="member.email">{{ member.email }}</span>
                 <button
-                  :title="`Remove ${member.email} from ${share.name}`"
+                  :title="`Take away ${member.email}'s access to ${share.name}; everyone else keeps it`"
                   :aria-label="`Remove ${member.email} from ${share.name}`"
                   :class="OUTLINE"
                   @click="removeOwnedMember(share, member)"
                 >
                   <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
-                  Remove
+                  Remove access
                 </button>
               </li>
             </ul>
@@ -454,12 +456,12 @@ async function leaveShared(category) {
               <div v-if="person.items.length > 1" class="flex gap-2 shrink-0 pl-7 sm:pl-0">
                 <button
                   :class="OUTLINE"
-                  :title="`Remove ${person.email} from every category you share`"
+                  :title="`Take away ${person.email}'s access to every category you share`"
                   data-testid="remove-person-everywhere"
                   @click="removePersonEverywhere(person)"
                 >
                   <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
-                  Remove from all
+                  Remove from all categories
                 </button>
               </div>
             </div>
@@ -478,13 +480,13 @@ async function leaveShared(category) {
                 ></i>
                 <span class="flex-1 min-w-0 truncate">{{ share.name }}</span>
                 <button
-                  :title="`Remove ${member.email} from ${share.name}`"
+                  :title="`Take away ${member.email}'s access to ${share.name}; everyone else keeps it`"
                   :aria-label="`Remove ${member.email} from ${share.name}`"
                   :class="OUTLINE"
                   @click="removeOwnedMember(share, member)"
                 >
                   <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
-                  Remove
+                  Remove access
                 </button>
               </li>
             </ul>
