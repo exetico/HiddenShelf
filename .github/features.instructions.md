@@ -102,7 +102,7 @@ This document provides a comprehensive overview of all features, functionality, 
 ### Main Navigation (`TopNav.vue`)
 
 - Mode switching tabs: Dashboard, View, Edit, Profile
-- User avatar with initials (`profile-button`) opens the account menu (`profile-menu-panel`, `role="menu"`): your email, then Settings (`/profile`), Admin (`/admin`, only when `authStore.canUpdate`) and Log out (`authStore.logout`). Closes on Escape, a click outside, Tab or a route change; arrow keys, Home and End move between items
+- User avatar with initials (`profile-button`) opens the account menu (`profile-menu-panel`, `role="menu"`): your email, then Settings (`/profile`), Sharing (`/sharing`), Admin (`/admin`, only when `authStore.canUpdate`) and Log out (`authStore.logout`). Closes on Escape, a click outside, Tab or a route change; arrow keys, Home and End move between items
 - Every control in the bar is the same height: 32px on phones (`h-8`), 40px from `sm` (`sm:h-10`), so the View/Edit pill, Search (phones), Tools, theme and avatar line up
 - Responsive design
 - Search box (`nav-search`, md+): focused when the app opens, but only when `(min-width: 768px) and (pointer: fine)` matches, nothing else has focus and no dialog is open. `/` jumps to it
@@ -205,18 +205,17 @@ This document provides a comprehensive overview of all features, functionality, 
 - `create(prefill)` takes the category and tag from the current filters
 - **Unsaved changes**: Closing (Esc, backdrop, Cancel) with changes asks "Discard your changes?" first
 
+#### Sharing (`SharingView.vue`, `/sharing`)
+
+- Opened from the account menu (`menu-sharing`) and the dashboard's Sharing card. Settings no longer has a sharing card
+- Two cards in the Admin "Who can join" style: plain rows split by lines (`divide-y`), one main button (`bg-brand-500`) and one outlined button per row, people as small lines with a × button. No amber/red status text
+- **Shared by you** (`#shared-by-you`, rows `owned-share`, `sharesApi.listOwnedShares()`): icon, name, link status from `shareStatus()` (`owned-share-status`), then "N people joined" / "Nobody has joined yet" and the members (`owned-share-member`, × asks, then `removeMember`). A live link: **Copy link** (fetches the current code first, since a one-person code changes when someone joins). An ended link: **New link** (`renew-share`) calls `resetShareCode(id, mode)` in the same mode and copies the new URL; if the browser refuses the copy (Safari after a request), the toast says to tap Copy link. **Stop sharing** asks first and says when nobody loses access
+- **Shared with you** (`#shared-with-you`, rows `shared-with-me`): paste a code or URL (`extractShareCode()` takes `?share=CODE` from a URL), Verify (`sharesApi.verifyShareCode`) opens a preview (Teleport) with name, owner and link count → Join / Cancel. Each joined category has Leave (asks first)
+
 #### Profile (`ProfileView.vue`)
 
 - Email display with user info
 - **App version display**: "Hidden Shelf v1.2.0" (or "main · abc1234") from `appConfig.app_version` (fetched via `configApi.get()`); hidden when empty
-- **Join Shared Category section**:
-  - Input field with placeholder "Paste share URL or code..."
-  - **URL detection**: `extractShareCode()` regex extracts code from full URLs (e.g., `?share=CODE`) or raw codes
-  - "Verify" button calls `sharesApi.verifyShareCode(code)`
-  - **Preview modal** (Teleport): On successful verification, shows category name, owner email, link count → "Join" / "Cancel" buttons
-  - Error handling: Shows error message in red for invalid/expired codes
-- **Shared categories list**: Lists categories shared with the user, each with owner info and "Leave" button
-- **Shared by you** (`sharesApi.listOwnedShares()`): each own shared category with its members (Remove each) and its link status from `shareStatus()` (`owned-share-status`). A live link offers Copy link (fetches the current code first, since a one-person code changes when someone joins). An ended link shows amber "Invite link ended" text (members keep access, so it never reads as a lock-out) and a **New link** button (`renew-share`) that calls `resetShareCode(id, mode)` in the same mode and copies the new URL; if the browser refuses the copy (Safari after a request), the toast points to the copy button. Stop sharing asks first and says when nobody loses access
 - **Danger Zone** (collapsible with smooth `<transition>` animation):
   - Toggle button expands/collapses section
   - Two separate boxes, each saying what goes and what stays, with an export link above them:

@@ -166,8 +166,8 @@ function pickMode(name) {
   }
 }
 
-// The round initials button opens a small account menu: Settings, Admin
-// (admins only) and Log out
+// The round initials button opens a small account menu: Settings, Sharing,
+// Admin (admins only) and Log out
 const menuOpen = ref(false);
 const profileMenu = ref(null);
 const profileButton = ref(null);
@@ -177,9 +177,17 @@ const menuItems = computed(() => [
     id: "settings",
     label: "Settings",
     icon: "mdi-cog-outline",
-    hint: "Settings: profile, appearance, sharing and import/export",
+    hint: "Settings: profile, appearance and import/export",
     current: route.name === "profile",
     run: () => pickMenu(() => goTo("profile")),
+  },
+  {
+    id: "sharing",
+    label: "Sharing",
+    icon: "mdi-account-group-outline",
+    hint: "Sharing: categories you share and ones shared with you",
+    current: route.name === "sharing",
+    run: () => pickMenu(() => goTo("sharing")),
   },
   ...(authStore.canUpdate
     ? [
@@ -362,7 +370,7 @@ watch(
           <button
             ref="profileButton"
             class="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-full bg-brand-600 text-white text-sm font-semibold flex items-center justify-center"
-            :class="(menuOpen || ['profile', 'admin'].includes(route.name)) && 'ring-2 ring-brand-300 dark:ring-brand-500 ring-offset-2 ring-offset-white dark:ring-offset-brand-900'"
+            :class="(menuOpen || ['profile', 'sharing', 'admin'].includes(route.name)) && 'ring-2 ring-brand-300 dark:ring-brand-500 ring-offset-2 ring-offset-white dark:ring-offset-brand-900'"
             :title="`Your account (${authStore.user?.email || ''})`"
             aria-label="Account menu"
             aria-haspopup="menu"

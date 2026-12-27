@@ -3,6 +3,7 @@ import DashboardView from "@/views/DashboardView.vue";
 import ViewLinksView from "@/views/ViewLinksView.vue";
 import EditLinksView from "@/views/EditLinksView.vue";
 import ProfileView from "@/views/ProfileView.vue";
+import SharingView from "@/views/SharingView.vue";
 import ToolsView from "@/views/ToolsView.vue";
 import AdminView from "@/views/AdminView.vue";
 import HelpView from "@/views/HelpView.vue";
@@ -32,6 +33,7 @@ const routes = [
   { path: "/view", name: "view", component: ViewLinksView },
   { path: "/edit", name: "edit", component: EditLinksView },
   { path: "/profile", name: "profile", component: ProfileView },
+  { path: "/sharing", name: "sharing", component: SharingView },
   { path: "/tools", name: "tools", component: ToolsView },
   // Admins only (UPDATE_ADMIN_EMAILS)
   { path: "/admin", name: "admin", component: AdminView, meta: { admin: true } },

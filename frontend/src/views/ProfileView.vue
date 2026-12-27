@@ -1,16 +1,13 @@
 <script setup>
 import { appUrl } from "@/lib/appUrl";
 import { bookmarkletHref } from "@/lib/quickAdd";
-import { ref, reactive, computed, onMounted, nextTick, watch } from "vue";
-import { useReconnect } from "@/composables/useReconnect";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { useAppStore } from "@/stores/app";
 import { useToastStore } from "@/stores/toast";
 import { useDialogStore } from "@/stores/dialog";
-import { sharesApi } from "@/services/api/sharesApi";
 import { accountApi } from "@/services/api/accountApi";
-import { shareEnded, shareStatus } from "@/lib/shareLink";
 import ImportExportModal from "@/components/common/ImportExportModal.vue";
 import { backdropClose } from "@/lib/backdropClose";
 
@@ -37,174 +34,11 @@ watch(
   },
 );
 
-// Join shared category state
-const shareCode = reactive({ code: "" });
-const showJoinModal = ref(false);
-const joinLoading = ref(false);
-const joinPreview = ref(null);
-const joinError = ref("");
-
-function extractShareCode(input) {
-  const trimmed = input.trim();
-  // If it looks like a URL, extract the code from ?share=
-  const match = trimmed.match(/[?&]share=([^&]+)/);
-  if (match) return match[1];
-  // Otherwise treat the whole input as the code
-  return trimmed;
-}
-
-async function verifyShareCode() {
-  const code = extractShareCode(shareCode.code);
-  if (!code) return;
-  joinLoading.value = true;
-  joinError.value = "";
-  joinPreview.value = null;
-  try {
-    const data = await sharesApi.verifyShareCode(code);
-    joinPreview.value = { ...data, code };
-    showJoinModal.value = true;
-  } catch (e) {
-    joinError.value = e.message || "Invalid or expired share code";
-  }
-  joinLoading.value = false;
-}
-
-async function confirmJoinShare() {
-  if (!joinPreview.value?.code) return;
-  joinLoading.value = true;
-  try {
-    await appStore.acceptShare(joinPreview.value.code);
-    shareCode.code = "";
-    joinPreview.value = null;
-    showJoinModal.value = false;
-  } catch (e) {
-    toastStore.error(e.message || "Failed to join");
-  }
-  joinLoading.value = false;
-}
-
-// Categories I share with others
-const ownedShares = ref([]);
-const dialog = useDialogStore();
-
-async function loadOwnedShares() {
-  try {
-    ownedShares.value = await sharesApi.listOwnedShares();
-  } catch {
-    ownedShares.value = [];
-  }
-}
-useReconnect(loadOwnedShares);
-
 const route = useRoute();
-const sharingSection = ref(null);
-
-onMounted(async () => {
-  // The dashboard's Sharing card links here with ?section=sharing
-  if (route.query.section === "sharing") {
-    await nextTick();
-    sharingSection.value?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  // ...and its Import / export button with ?section=data
+onMounted(() => {
+  // The dashboard's Import / export button links here with ?section=data
   if (route.query.section === "data") showImportExport.value = true;
-  await loadOwnedShares();
 });
-
-async function leaveShared(category) {
-  const ok = await dialog.confirm({
-    title: `Leave "${category.name}"?`,
-    message: "Its links disappear from your shelf until you join again.",
-    confirmText: "Leave",
-    danger: true,
-    icon: "mdi-exit-run",
-  });
-  if (ok) await appStore.leaveSharedCategory(category.id);
-}
-
-// Links work once, so fetch the current one: it changes when someone joins
-async function copyOwnedShareUrl(share) {
-  try {
-    const { share: current } = await sharesApi.getCategoryShare(share.id);
-    if (current) Object.assign(share, current, { id: share.id });
-  } catch {
-    // Copy the one we have
-  }
-  if (shareEnded(share)) {
-    toastStore.error("This invite link has ended. Tap New link to make another.");
-    return;
-  }
-  await navigator.clipboard.writeText(
-    appUrl(`/login?share=${share.share_code}`),
-  );
-  toastStore.success(`Share URL copied. ${shareStatus(share)}.`);
-}
-
-// An ended link: make a new one right here, same mode, and copy it.
-// Safari may refuse the copy after the request, so say where to tap then.
-const renewing = ref(null);
-async function renewOwnedShare(share) {
-  renewing.value = share.id;
-  try {
-    const fresh = await sharesApi.resetShareCode(share.id, share.mode);
-    if (fresh) Object.assign(share, fresh, { id: share.id });
-  } catch (e) {
-    toastStore.error(e.message || "Couldn't make a new link");
-    return;
-  } finally {
-    renewing.value = null;
-  }
-  try {
-    await navigator.clipboard.writeText(appUrl(`/login?share=${share.share_code}`));
-    toastStore.success(`New link copied. ${shareStatus(share)}.`);
-  } catch {
-    toastStore.success("New link made. Tap the copy button to share it.");
-  }
-}
-
-async function removeOwnedMember(share, member) {
-  const ok = await dialog.confirm({
-    title: `Remove ${member.email}?`,
-    message: `They lose access to "${share.name}". To let them back in, send them a new share link.`,
-    confirmText: "Remove",
-    danger: true,
-    icon: "mdi-account-remove-outline",
-  });
-  if (!ok) return;
-  try {
-    await sharesApi.removeMember(share.id, member.id);
-    share.members = share.members.filter((m) => m.id !== member.id);
-    toastStore.success(`Removed ${member.email}`);
-  } catch (e) {
-    toastStore.error(e.message || "Failed to remove member");
-  }
-}
-
-async function stopSharing(share) {
-  const ok = await dialog.confirm({
-    title: `Stop sharing "${share.name}"?`,
-    message: share.members.length
-      ? "Everyone who joined loses access, and the share link stops working."
-      : "Nobody has joined, so nobody loses access. The share link stops working.",
-    confirmText: "Stop sharing",
-    danger: true,
-    icon: "mdi-link-variant-off",
-  });
-  if (!ok) return;
-  try {
-    await sharesApi.removeSharing(share.id);
-    ownedShares.value = ownedShares.value.filter((s) => s.id !== share.id);
-    await appStore.loadCategories();
-    toastStore.success(`Stopped sharing ${share.name}`);
-  } catch (e) {
-    toastStore.error(e.message || "Failed to stop sharing");
-  }
-}
-
-function cancelJoinShare() {
-  showJoinModal.value = false;
-  joinPreview.value = null;
-  joinError.value = "";
-}
 
 const showImportExport = ref(false);
 const showDangerZone = ref(false);
@@ -363,7 +197,6 @@ const deleteAccountBackdrop = backdropClose(() => {
 });
 
 // Closes on a backdrop click, but not when a text selection ends there
-const joinBackdrop = backdropClose(() => cancelJoinShare());
 const deleteBackdrop = backdropClose(() => (showDeleteModal.value = false));
 </script>
 
@@ -486,168 +319,6 @@ const deleteBackdrop = backdropClose(() => (showDeleteModal.value = false));
       :open="showImportExport"
       @close="showImportExport = false"
     />
-
-    <article
-      id="sharing"
-      ref="sharingSection"
-      class="bg-white dark:bg-brand-900 rounded-lg border border-gray-200 dark:border-brand-800 p-5 space-y-3 scroll-mt-16 sm:scroll-mt-20"
-    >
-      <h2 class="text-lg font-semibold">Shared categories</h2>
-      <p class="text-sm text-gray-500 dark:text-brand-400">
-        Share a category to let other Hidden Shelf users see its links
-        (read-only). Here you can see everything you share and everything
-        shared with you, and take access back at any time.
-      </p>
-
-      <!-- Shared by you -->
-      <section class="space-y-2">
-        <h3 class="text-sm font-semibold text-gray-700 dark:text-brand-300">
-          Shared by you
-        </h3>
-        <p
-          v-if="!ownedShares.length"
-          class="text-xs text-gray-500 dark:text-brand-400"
-        >
-          You aren't sharing any categories. To share one, go to Edit, open
-          Categories and tap the
-          <i class="mdi mdi-share-variant text-blue-600 dark:text-blue-400"></i>
-          share icon next to it.
-        </p>
-        <ul v-else class="space-y-2">
-          <li
-            v-for="share in ownedShares"
-            :key="share.id"
-            class="border border-gray-200 dark:border-brand-800 rounded-md p-2 space-y-2"
-          >
-            <div class="flex items-center gap-2">
-              <i
-                :class="share.icon || 'mdi-folder'"
-                class="mdi text-lg shrink-0"
-                :style="`color: ${share.color || '#6B7280'}`"
-              ></i>
-              <div class="flex-1 min-w-0">
-                <p class="font-medium truncate">{{ share.name }}</p>
-                <p class="text-xs text-gray-500 dark:text-brand-400">
-                  {{ share.members.length }}
-                  {{ share.members.length === 1 ? "person" : "people" }} joined
-                </p>
-                <p
-                  class="text-xs"
-                  :class="shareEnded(share) ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-brand-400'"
-                  data-testid="owned-share-status"
-                >
-                  <i v-if="shareEnded(share)" class="mdi mdi-timer-off-outline"></i>
-                  {{ shareStatus(share) }}
-                </p>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 pl-7">
-              <button
-                v-if="shareEnded(share)"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-brand-600 text-white text-sm hover:bg-brand-700 disabled:opacity-60"
-                :title="`Make a new invite link for ${share.name} and copy it`"
-                :aria-label="`Make a new invite link for ${share.name}`"
-                :disabled="renewing === share.id"
-                data-testid="renew-share"
-                @click="renewOwnedShare(share)"
-              >
-                <i class="mdi" :class="renewing === share.id ? 'mdi-loading mdi-spin' : 'mdi-link-variant-plus'"></i>
-                New link
-              </button>
-              <button
-                v-else
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-gray-300 dark:border-brand-700 text-sm text-brand-700 dark:text-brand-200 hover:bg-gray-50 dark:hover:bg-brand-800"
-                title="Copy share link"
-                :aria-label="`Copy share link for ${share.name}`"
-                @click="copyOwnedShareUrl(share)"
-              >
-                <i class="mdi mdi-content-copy"></i>
-                Copy link
-              </button>
-              <button
-                :title="`Stop sharing ${share.name}; people who joined lose access`"
-                class="ml-auto px-2 py-1.5 text-sm text-red-600 dark:text-red-400"
-                @click="stopSharing(share)"
-              >
-                Stop sharing
-              </button>
-            </div>
-            <ul v-if="share.members.length" class="pl-7 space-y-1">
-              <li
-                v-for="member in share.members"
-                :key="member.id"
-                class="flex items-center justify-between gap-2 text-sm"
-              >
-                <span class="truncate text-gray-700 dark:text-brand-200">{{
-                  member.email
-                }}</span>
-                <button
-                  :title="`Remove ${member.email} from ${share.name}`"
-                  class="text-xs text-red-600 dark:text-red-400 shrink-0"
-                  @click="removeOwnedMember(share, member)"
-                >
-                  Remove
-                </button>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
-
-      <!-- Shared with you -->
-      <section
-        class="space-y-2 pt-3 border-t border-gray-200 dark:border-brand-800"
-      >
-        <h3 class="text-sm font-semibold text-gray-700 dark:text-brand-300">
-          Shared with you
-        </h3>
-        <p class="text-xs text-gray-500 dark:text-brand-400">
-          Got a share code or URL from someone? Paste it here and press Verify
-          to preview the category before joining. Joined categories show up in
-          your View page marked "shared by".
-        </p>
-        <form class="flex gap-2" @submit.prevent="verifyShareCode">
-          <input
-            v-model="shareCode.code"
-            placeholder="Share code or URL"
-            aria-label="Share code or URL"
-            class="flex-1 min-w-0 px-3 py-2 rounded-md border border-gray-300 dark:border-brand-700 dark:bg-brand-800"
-          />
-          <button
-            title="Check the share code"
-            class="px-4 py-2 rounded-md bg-brand-600 text-white hover:bg-brand-700 flex items-center gap-1"
-            :disabled="joinLoading"
-          >
-            <i v-if="joinLoading" class="mdi mdi-loading mdi-spin"></i>
-            Verify
-          </button>
-        </form>
-        <p v-if="joinError" class="text-sm text-red-600 dark:text-red-400">
-          {{ joinError }}
-        </p>
-        <ul class="space-y-2">
-          <li
-            v-for="category in appStore.sharedCategories"
-            :key="category.id"
-            class="flex items-center justify-between border border-gray-200 dark:border-brand-800 rounded-md p-2"
-          >
-            <div>
-              <p class="font-medium">{{ category.name }}</p>
-              <p class="text-xs text-gray-500 dark:text-brand-400">
-                Shared by {{ category.owner_email }}
-              </p>
-            </div>
-            <button
-              :title="`Leave ${category.name}`"
-              class="text-red-600 dark:text-red-400 text-sm"
-              @click="leaveShared(category)"
-            >
-              Leave
-            </button>
-          </li>
-        </ul>
-      </section>
-    </article>
 
     <article
       class="bg-white dark:bg-brand-900 rounded-lg border border-gray-200 dark:border-brand-800 p-5"
@@ -794,59 +465,6 @@ const deleteBackdrop = backdropClose(() => (showDeleteModal.value = false));
           <p class="text-right text-xs text-gray-500 mt-1">
             {{ deleteProgressPercent }}%
           </p>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- Join Share Preview Modal -->
-    <Teleport to="body">
-      <div
-        v-if="showJoinModal && joinPreview"
-        class="fixed inset-0 bg-black/50 flex items-center justify-center z-60 p-4"
-        v-on="joinBackdrop"
-      >
-        <div
-          class="bg-white dark:bg-brand-900 rounded-lg shadow-xl max-w-sm w-full p-6"
-        >
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-            Join Shared Category
-          </h3>
-          <div
-            class="flex items-center gap-3 mb-4 p-3 bg-gray-50 dark:bg-brand-800 rounded-md"
-          >
-            <i
-              :class="joinPreview.icon || 'mdi-folder'"
-              class="mdi text-2xl"
-              :style="`color: ${joinPreview.color || '#6B7280'}`"
-            ></i>
-            <div>
-              <p class="font-semibold text-gray-900 dark:text-white">
-                {{ joinPreview.category_name }}
-              </p>
-              <p class="text-xs text-gray-500 dark:text-brand-400">
-                Shared by {{ joinPreview.owner_email }} ·
-                {{ joinPreview.link_count }} links
-              </p>
-            </div>
-          </div>
-          <div class="flex justify-end gap-2">
-            <button
-              title="Cancel"
-              class="px-4 py-2 rounded-md border border-gray-300 dark:border-brand-700"
-              @click="cancelJoinShare"
-            >
-              Cancel
-            </button>
-            <button
-              title="Join this shared category"
-              class="px-4 py-2 rounded-md bg-brand-600 text-white hover:bg-brand-700 flex items-center gap-1"
-              :disabled="joinLoading"
-              @click="confirmJoinShare"
-            >
-              <i v-if="joinLoading" class="mdi mdi-loading mdi-spin"></i>
-              Join
-            </button>
-          </div>
         </div>
       </div>
     </Teleport>

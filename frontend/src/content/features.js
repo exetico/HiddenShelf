@@ -186,7 +186,11 @@ export const FAQ = [
   },
   {
     q: "How do I share a whole category?",
-    a: "Open Manage categories on the Edit page and share the category. You get a code and a link; people who open it can see the category read-only until you revoke it. Pick One person (the link stops working as soon as someone joins, and a new one shows up for the next person) or Anyone for 7 days. Every share link ends after 7 days, but people who already joined keep access. When a link has ended, tap New link next to the category under Settings → Shared categories to make and copy a fresh one, or Stop sharing to remove it.",
+    a: "Open Manage categories on the Edit page and share the category. You get a code and a link; people who open it can see the category read-only until you revoke it. Pick One person (the link stops working as soon as someone joins, and a new one shows up for the next person) or Anyone for 7 days. Every share link ends after 7 days, but people who already joined keep access. When a link has ended, open Sharing from the menu behind your initials and tap New link next to the category to make and copy a fresh one, or Stop sharing to remove it.",
+  },
+  {
+    q: "Where do I see what I share, and what is shared with me?",
+    a: "On the Sharing page: open the menu behind your initials and pick Sharing, or tap Sharing on the dashboard. It lists the categories you share with the people who joined, and the categories shared with you. You can join one with a code there too.",
   },
   {
     q: "What is a public link?",
