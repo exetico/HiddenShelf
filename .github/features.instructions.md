@@ -216,6 +216,7 @@ This document provides a comprehensive overview of all features, functionality, 
   - **Preview modal** (Teleport): On successful verification, shows category name, owner email, link count → "Join" / "Cancel" buttons
   - Error handling: Shows error message in red for invalid/expired codes
 - **Shared categories list**: Lists categories shared with the user, each with owner info and "Leave" button
+- **Shared by you** (`sharesApi.listOwnedShares()`): each own shared category with its members (Remove each) and its link status from `shareStatus()` (`owned-share-status`). A live link offers Copy link (fetches the current code first, since a one-person code changes when someone joins). An ended link shows amber "Invite link ended" text (members keep access, so it never reads as a lock-out) and a **New link** button (`renew-share`) that calls `resetShareCode(id, mode)` in the same mode and copies the new URL; if the browser refuses the copy (Safari after a request), the toast points to the copy button. Stop sharing asks first and says when nobody loses access
 - **Danger Zone** (collapsible with smooth `<transition>` animation):
   - Toggle button expands/collapses section
   - Two separate boxes, each saying what goes and what stays, with an export link above them:

@@ -122,13 +122,35 @@ async function copyOwnedShareUrl(share) {
     // Copy the one we have
   }
   if (shareEnded(share)) {
-    toastStore.error("This share link has ended. Make a new one in Edit, under Categories.");
+    toastStore.error("This invite link has ended. Tap New link to make another.");
     return;
   }
   await navigator.clipboard.writeText(
     appUrl(`/login?share=${share.share_code}`),
   );
   toastStore.success(`Share URL copied. ${shareStatus(share)}.`);
+}
+
+// An ended link: make a new one right here, same mode, and copy it.
+// Safari may refuse the copy after the request, so say where to tap then.
+const renewing = ref(null);
+async function renewOwnedShare(share) {
+  renewing.value = share.id;
+  try {
+    const fresh = await sharesApi.resetShareCode(share.id, share.mode);
+    if (fresh) Object.assign(share, fresh, { id: share.id });
+  } catch (e) {
+    toastStore.error(e.message || "Couldn't make a new link");
+    return;
+  } finally {
+    renewing.value = null;
+  }
+  try {
+    await navigator.clipboard.writeText(appUrl(`/login?share=${share.share_code}`));
+    toastStore.success(`New link copied. ${shareStatus(share)}.`);
+  } catch {
+    toastStore.success("New link made. Tap the copy button to share it.");
+  }
 }
 
 async function removeOwnedMember(share, member) {
@@ -152,7 +174,9 @@ async function removeOwnedMember(share, member) {
 async function stopSharing(share) {
   const ok = await dialog.confirm({
     title: `Stop sharing "${share.name}"?`,
-    message: "Everyone who joined loses access, and the share link stops working.",
+    message: share.members.length
+      ? "Everyone who joined loses access, and the share link stops working."
+      : "Nobody has joined, so nobody loses access. The share link stops working.",
     confirmText: "Stop sharing",
     danger: true,
     icon: "mdi-link-variant-off",
@@ -489,23 +513,40 @@ const deleteBackdrop = backdropClose(() => (showDeleteModal.value = false));
                 </p>
                 <p
                   class="text-xs"
-                  :class="shareEnded(share) ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-brand-400'"
+                  :class="shareEnded(share) ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-brand-400'"
                   data-testid="owned-share-status"
                 >
+                  <i v-if="shareEnded(share)" class="mdi mdi-timer-off-outline"></i>
                   {{ shareStatus(share) }}
                 </p>
               </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pl-7">
               <button
-                class="p-1.5 text-brand-600 dark:text-brand-300 shrink-0"
+                v-if="shareEnded(share)"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-brand-600 text-white text-sm hover:bg-brand-700 disabled:opacity-60"
+                :title="`Make a new invite link for ${share.name} and copy it`"
+                :aria-label="`Make a new invite link for ${share.name}`"
+                :disabled="renewing === share.id"
+                data-testid="renew-share"
+                @click="renewOwnedShare(share)"
+              >
+                <i class="mdi" :class="renewing === share.id ? 'mdi-loading mdi-spin' : 'mdi-link-variant-plus'"></i>
+                New link
+              </button>
+              <button
+                v-else
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-gray-300 dark:border-brand-700 text-sm text-brand-700 dark:text-brand-200 hover:bg-gray-50 dark:hover:bg-brand-800"
                 title="Copy share link"
                 :aria-label="`Copy share link for ${share.name}`"
                 @click="copyOwnedShareUrl(share)"
               >
                 <i class="mdi mdi-content-copy"></i>
+                Copy link
               </button>
               <button
                 :title="`Stop sharing ${share.name}; people who joined lose access`"
-                class="text-sm text-red-600 dark:text-red-400 shrink-0"
+                class="ml-auto px-2 py-1.5 text-sm text-red-600 dark:text-red-400"
                 @click="stopSharing(share)"
               >
                 Stop sharing

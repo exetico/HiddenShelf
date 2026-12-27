@@ -18,6 +18,7 @@ vi.mock("@/services/api/sharesApi", () => ({
     getCategoryShare: vi.fn().mockResolvedValue({ share: null }),
     removeMember: vi.fn().mockResolvedValue({}),
     removeSharing: vi.fn().mockResolvedValue({}),
+    resetShareCode: vi.fn(),
   },
 }));
 vi.mock("@/services/api/linksApi", () => ({
@@ -455,18 +456,75 @@ describe("ProfileView", () => {
     });
   });
 
-  it("won't copy a share link that has ended", async () => {
-    const writeText = vi.fn().mockResolvedValue();
-    Object.assign(navigator, { clipboard: { writeText } });
-    sharesApi.listOwnedShares.mockResolvedValueOnce([
-      { id: 5, name: "Team", share_code: "old", mode: "week", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true, members: [] },
-    ]);
-    const wrapper = mountProfile();
-    await flushPromises();
-    expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("ended");
-    await wrapper.find('[aria-label="Copy share link for Team"]').trigger("click");
-    await flushPromises();
-    expect(writeText).not.toHaveBeenCalled();
+  describe("an ended invite link", () => {
+    const ended = (members = []) => ({
+      id: 5, name: "Team", share_code: "old", mode: "week",
+      expires_at: new Date(Date.now() - 1000).toISOString(), expired: true, members,
+    });
+
+    it("offers a new link instead of copying the dead one", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
+      const wrapper = mountProfile();
+      await flushPromises();
+      expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("Invite link ended");
+      expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="renew-share"]').text()).toContain("New link");
+    });
+
+    it("says people who joined keep access, without red warning text", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce([ended([{ id: 11, email: "a@example.com" }])]);
+      const wrapper = mountProfile();
+      await flushPromises();
+      const status = wrapper.find('[data-testid="owned-share-status"]');
+      expect(status.text()).toContain("people who joined still have access");
+      expect(status.classes()).not.toContain("text-red-600");
+    });
+
+    it("makes a new link in the same mode and copies it", async () => {
+      const writeText = vi.fn().mockResolvedValue();
+      Object.assign(navigator, { clipboard: { writeText } });
+      sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
+      sharesApi.resetShareCode.mockResolvedValueOnce({
+        id: 99, category_id: 5, share_code: "fresh", mode: "week",
+        expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), expired: false,
+      });
+      const wrapper = mountProfile();
+      await flushPromises();
+      await wrapper.find('[data-testid="renew-share"]').trigger("click");
+      await flushPromises();
+      expect(sharesApi.resetShareCode).toHaveBeenCalledWith(5, "week");
+      expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/login\?share=fresh$/));
+      // The row is live again: copy is back, New link is gone
+      expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="renew-share"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("ends in 7 days");
+    });
+
+    it("still makes the link when the browser won't copy it", async () => {
+      const writeText = vi.fn().mockRejectedValue(new Error("NotAllowedError"));
+      Object.assign(navigator, { clipboard: { writeText } });
+      sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
+      sharesApi.resetShareCode.mockResolvedValueOnce({
+        share_code: "fresh", mode: "week",
+        expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), expired: false,
+      });
+      const wrapper = mountProfile();
+      await flushPromises();
+      await wrapper.find('[data-testid="renew-share"]').trigger("click");
+      await flushPromises();
+      const { useToastStore } = await import("@/stores/toast");
+      expect(useToastStore().items.at(-1).message).toContain("Tap the copy button");
+      expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(true);
+    });
+
+    it("tells you nobody loses access when nobody joined", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
+      const wrapper = mountProfile();
+      await flushPromises();
+      await wrapper.findAll("button").find((b) => b.text() === "Stop sharing").trigger("click");
+      expect(useDialogStore().current.message).toContain("nobody loses access");
+      useDialogStore().close(false);
+    });
   });
 
   it("scrolls to the sharing card when opened from the dashboard", async () => {
