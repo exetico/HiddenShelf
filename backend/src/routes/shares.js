@@ -8,6 +8,7 @@
  *   GET    /api/category_shares?code=                  → verify share code (public)
  *   POST   /api/category_shares  {category_id, mode}         → create share code
  *   POST   /api/category_shares  {category_id, reset, mode}  → new code; the old one stops working
+ *   POST   /api/category_shares  {category_id, end_link}     → end the link now; members keep access
  *   POST   /api/category_shares  {share_code}                → accept share
  *
  * Every share code stops working SHARE_LINK_DAYS days after it was made.
@@ -237,6 +238,23 @@ shares.post("/", requireAuth(), async (c) => {
     const existing = db
       .prepare("SELECT * FROM category_shares WHERE category_id = ?")
       .get(categoryId);
+    // Turn the link off now: a new, already-ended code, so the old one is
+    // refused at once and can't come back. People who joined keep access;
+    // "reset" (New link) turns it on again.
+    if (input.end_link) {
+      if (!existing) return errorResponse(c, "This category isn't shared", 404);
+      db.prepare(
+        "UPDATE category_shares SET share_code = ?, expires_at = datetime('now', '-1 second') WHERE id = ?",
+      ).run(generateShareCode(), existing.id);
+      const share = db
+        .prepare("SELECT * FROM category_shares WHERE id = ?")
+        .get(existing.id);
+      return successResponse(
+        c,
+        { share: ownerShare(share) },
+        "Link turned off; people who joined keep access",
+      );
+    }
     if (existing && input.reset) {
       const singleUse = input.mode === undefined ? existing.single_use : singleUseFor(input.mode);
       db.prepare(

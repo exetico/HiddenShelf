@@ -178,6 +178,21 @@ async function resetShare() {
   }
 }
 
+// Nobody new can join; people who joined keep access. New link turns it on again
+async function turnOffLink() {
+  if (!shareCategory.value) return;
+  try {
+    shareData.value = await sharesApi.endShareLink(shareCategory.value.id);
+    toastStore.success(
+      shareMembers.value.length
+        ? "Link turned off. People who joined keep access."
+        : "Link turned off.",
+    );
+  } catch (e) {
+    toastStore.error(e.message || "Couldn't turn off the link");
+  }
+}
+
 async function removeMember(memberId) {
   if (!shareCategory.value) return;
   try {
@@ -666,6 +681,16 @@ const shareBackdrop = backdropClose(() => (showShareModal.value = false));
             >
               <i class="mdi mdi-refresh"></i>
               New link
+            </button>
+            <button
+              v-if="!shareEnded(shareData)"
+              title="Turn off the link: nobody new can join, people who joined keep access"
+              class="w-full px-4 py-2 rounded-md border border-gray-300 dark:border-brand-700 text-sm hover:bg-gray-50 dark:hover:bg-brand-800"
+              data-testid="turn-off-link"
+              @click="turnOffLink"
+            >
+              <i class="mdi mdi-link-variant-off"></i>
+              Turn off link
             </button>
             <button
               title="Remove everyone's access to this category; the link stops working too"

@@ -251,6 +251,61 @@ describe("Shares API", () => {
     });
   });
 
+  describe("Turn off a link", () => {
+    const post = (body, c = cookie) =>
+      app.request("/api/category_shares", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: c },
+        body: JSON.stringify(body),
+      });
+
+    it("ends the link now, refuses the old code and keeps the members", async () => {
+      const catId = createCategory();
+      const db = getDb();
+      db.prepare(
+        "INSERT INTO category_shares (category_id, share_code, created_by, expires_at, single_use) VALUES (?, ?, ?, datetime('now', '+7 days'), 0)",
+      ).run(catId, "livecode", userId);
+      const member = createAuthenticatedUser("member@example.com");
+      db.prepare("INSERT INTO category_share_members (category_id, user_id) VALUES (?, ?)").run(catId, member.userId);
+
+      const data = await json(await post({ category_id: catId, end_link: true }));
+      expect(data.success).toBe(true);
+      expect(data.share.expired).toBe(true);
+      expect(data.share.mode).toBe("week");
+      expect(currentCode(catId)).not.toBe("livecode");
+
+      expect((await app.request("/api/category_shares?code=livecode")).status).toBe(404);
+      const late = createAuthenticatedUser("late@example.com");
+      expect((await post({ share_code: "livecode" }, late.cookie)).status).toBe(404);
+      expect((await post({ share_code: currentCode(catId) }, late.cookie)).status).toBe(404);
+
+      const members = db.prepare("SELECT COUNT(*) AS n FROM category_share_members WHERE category_id = ?").get(catId).n;
+      expect(members).toBe(1);
+
+      // New link turns it back on, in the same mode
+      const again = await json(await post({ category_id: catId, reset: true }));
+      expect(again.share.expired).toBe(false);
+      expect(again.share.mode).toBe("week");
+    });
+
+    it("doesn't make a share for a category that isn't shared", async () => {
+      const catId = createCategory();
+      expect((await post({ category_id: catId, end_link: true })).status).toBe(404);
+      const n = getDb().prepare("SELECT COUNT(*) AS n FROM category_shares WHERE category_id = ?").get(catId).n;
+      expect(n).toBe(0);
+    });
+
+    it("refuses someone else's category", async () => {
+      const catId = createCategory();
+      getDb()
+        .prepare("INSERT INTO category_shares (category_id, share_code, created_by, expires_at) VALUES (?, ?, ?, datetime('now', '+7 days'))")
+        .run(catId, "theircode", userId);
+      const other = createAuthenticatedUser("intruder@example.com");
+      expect((await post({ category_id: catId, end_link: true }, other.cookie)).status).toBe(404);
+      expect(currentCode(catId)).toBe("theircode");
+    });
+  });
+
   // ── GET /api/category_shares (list shared-with-me) ──
 
   describe("List shared-with-me", () => {

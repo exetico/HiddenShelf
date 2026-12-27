@@ -73,9 +73,9 @@ function linkNote(share) {
   return share.mode === "week" ? "Anyone with the link can join" : "Works for one person";
 }
 
-/** Short badge beside the name: "Link ended" or "5 days left". */
+/** Short badge beside the name: "Link off" or "5 days left". */
 function linkBadge(share) {
-  if (shareEnded(share)) return "Link ended";
+  if (shareEnded(share)) return "Link off";
   const left = daysLeft(share.expires_at);
   return left === 1 ? "Last day" : `${left} days left`;
 }
@@ -137,6 +137,26 @@ async function renewOwnedShare(share) {
   }
 }
 
+// Keep everyone who joined, but stop new people joining: the link (and its
+// code) stop working now. New link turns it on again.
+const turningOff = ref(null);
+async function turnOffLink(share) {
+  turningOff.value = share.id;
+  try {
+    const ended = await sharesApi.endShareLink(share.id);
+    if (ended) Object.assign(share, ended, { id: share.id });
+    toastStore.success(
+      share.members.length
+        ? "Link turned off. People who joined keep access."
+        : "Link turned off.",
+    );
+  } catch (e) {
+    toastStore.error(e.message || "Couldn't turn off the link");
+  } finally {
+    turningOff.value = null;
+  }
+}
+
 async function removeOwnedMember(share, member) {
   const ok = await dialog.confirm({
     title: `Remove ${member.email}?`,
@@ -163,7 +183,7 @@ async function stopSharing(share) {
       : "Nobody has joined, so nobody loses access. The share link stops working.",
     confirmText: "Remove all access",
     danger: true,
-    icon: "mdi-link-variant-off",
+    icon: "mdi-account-multiple-remove-outline",
   });
   if (!ok) return;
   try {
@@ -359,7 +379,7 @@ async function leaveShared(category) {
                 </p>
               </div>
             </div>
-            <div class="flex gap-2 shrink-0 pl-7 sm:pl-0">
+            <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end pl-7 sm:pl-0">
               <button
                 v-if="shareEnded(share)"
                 :class="PRIMARY"
@@ -386,12 +406,23 @@ async function leaveShared(category) {
                 Copy link
               </button>
               <button
+                v-if="!shareEnded(share)"
+                :class="OUTLINE"
+                :title="`Turn off the link for ${share.name}: nobody new can join, people who joined keep access`"
+                :disabled="turningOff === share.id"
+                data-testid="turn-off-link"
+                @click="turnOffLink(share)"
+              >
+                <i class="mdi mdi-link-variant-off" aria-hidden="true"></i>
+                Turn off link
+              </button>
+              <button
                 :class="OUTLINE"
                 :title="`Remove everyone's access to ${share.name}; the link stops working too`"
                 data-testid="remove-all-access"
                 @click="stopSharing(share)"
               >
-                <i class="mdi mdi-link-variant-off" aria-hidden="true"></i>
+                <i class="mdi mdi-account-multiple-remove-outline" aria-hidden="true"></i>
                 Remove all access
               </button>
             </div>
