@@ -5,14 +5,14 @@
  * with you, plus joining one with a code. Rows follow the Admin "Who can
  * join" list: plain rows split by lines, one main button, one outlined.
  */
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, computed, watch, onMounted } from "vue";
 import { appUrl } from "@/lib/appUrl";
 import { useReconnect } from "@/composables/useReconnect";
 import { useAppStore } from "@/stores/app";
 import { useToastStore } from "@/stores/toast";
 import { useDialogStore } from "@/stores/dialog";
 import { sharesApi } from "@/services/api/sharesApi";
-import { shareEnded, shareStatus } from "@/lib/shareLink";
+import { daysLeft, shareEnded, shareStatus } from "@/lib/shareLink";
 import { backdropClose } from "@/lib/backdropClose";
 
 const appStore = useAppStore();
@@ -27,6 +27,58 @@ const OUTLINE =
 // ── Shared by you ──
 const ownedShares = ref([]);
 const ownedLoaded = ref(false);
+
+// Show it per category (default) or per person; remembered on this device
+const GROUP_KEY = "hiddenshelf_sharing_group";
+const GROUPS = [
+  { key: "category", label: "By category", icon: "mdi-folder-outline", hint: "Each category you share, with the people who joined" },
+  { key: "person", label: "By person", icon: "mdi-account-outline", hint: "Each person, with the categories they can see" },
+];
+function savedGroup() {
+  try {
+    return localStorage.getItem(GROUP_KEY) === "person" ? "person" : "category";
+  } catch {
+    return "category";
+  }
+}
+const groupBy = ref(savedGroup());
+watch(groupBy, (value) => {
+  try {
+    localStorage.setItem(GROUP_KEY, value);
+  } catch {
+    // Private mode: just don't remember it
+  }
+});
+
+/** Everyone who joined any of your categories, each with what they see. */
+const people = computed(() => {
+  const byEmail = new Map();
+  for (const share of ownedShares.value) {
+    for (const member of share.members) {
+      if (!byEmail.has(member.email)) byEmail.set(member.email, { email: member.email, items: [] });
+      byEmail.get(member.email).items.push({ share, member });
+    }
+  }
+  return [...byEmail.values()].sort((a, b) => a.email.localeCompare(b.email));
+});
+const unjoinedShares = computed(() => ownedShares.value.filter((s) => !s.members.length));
+
+/** The line under the name; the badge already says ended / days left. */
+function linkNote(share) {
+  if (shareEnded(share)) {
+    return share.members.length
+      ? "People who joined still have access. Make a new link to invite more."
+      : "Make a new link to invite someone.";
+  }
+  return share.mode === "week" ? "Anyone with the link can join" : "Works for one person";
+}
+
+/** Short badge beside the name: "Link ended" or "5 days left". */
+function linkBadge(share) {
+  if (shareEnded(share)) return "Link ended";
+  const left = daysLeft(share.expires_at);
+  return left === 1 ? "Last day" : `${left} days left`;
+}
 
 async function loadOwnedShares() {
   try {
@@ -124,6 +176,27 @@ async function stopSharing(share) {
   }
 }
 
+async function removePersonEverywhere(person) {
+  const names = person.items.map((i) => `"${i.share.name}"`).join(", ");
+  const ok = await dialog.confirm({
+    title: `Remove ${person.email} from everything?`,
+    message: `They lose access to ${names}. To let them back in, send them a new share link.`,
+    confirmText: "Remove",
+    danger: true,
+    icon: "mdi-account-remove-outline",
+  });
+  if (!ok) return;
+  try {
+    for (const { share, member } of person.items) {
+      await sharesApi.removeMember(share.id, member.id);
+      share.members = share.members.filter((m) => m.id !== member.id);
+    }
+    toastStore.success(`Removed ${person.email}`);
+  } catch (e) {
+    toastStore.error(e.message || "Failed to remove member");
+  }
+}
+
 // ── Shared with you ──
 const shareCode = reactive({ code: "" });
 const showJoinModal = ref(false);
@@ -205,7 +278,30 @@ async function leaveShared(category) {
       class="bg-white dark:bg-brand-900 rounded-lg border border-gray-200 dark:border-brand-800 p-5 space-y-3"
     >
       <div>
-        <h2 class="text-lg font-semibold">Shared by you</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold">Shared by you</h2>
+          <div
+            v-if="ownedShares.length"
+            class="inline-flex rounded-lg bg-gray-100 dark:bg-brand-800 p-1 text-sm"
+            role="tablist"
+            aria-label="Group what you share"
+          >
+            <button
+              v-for="g in GROUPS"
+              :key="g.key"
+              type="button"
+              role="tab"
+              :aria-selected="groupBy === g.key"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors"
+              :class="groupBy === g.key ? 'bg-white dark:bg-brand-900 shadow-sm font-medium' : 'text-gray-600 dark:text-brand-300'"
+              :title="g.hint"
+              :data-testid="`group-${g.key}`"
+              @click="groupBy = g.key"
+            >
+              <i class="mdi" :class="g.icon" aria-hidden="true"></i> {{ g.label }}
+            </button>
+          </div>
+        </div>
         <p class="text-sm text-gray-500 dark:text-brand-400">
           To share another category, go to Edit, open
           <strong>Manage categories</strong> and press the
@@ -219,7 +315,10 @@ async function leaveShared(category) {
       >
         You aren't sharing any categories.
       </p>
-      <ul v-else class="divide-y divide-gray-100 dark:divide-brand-800">
+      <ul
+        v-else-if="groupBy === 'category'"
+        class="divide-y divide-gray-100 dark:divide-brand-800"
+      >
         <li
           v-for="share in ownedShares"
           :key="share.id"
@@ -235,12 +334,28 @@ async function leaveShared(category) {
                 aria-hidden="true"
               ></i>
               <div class="min-w-0">
-                <p class="font-medium truncate">{{ share.name }}</p>
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="font-medium truncate">{{ share.name }}</span>
+                  <span
+                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="shareEnded(share)
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
+                      : 'bg-brand-100 text-brand-800 dark:bg-brand-800 dark:text-brand-200'"
+                    data-testid="owned-share-badge"
+                  >
+                    <i
+                      class="mdi"
+                      :class="shareEnded(share) ? 'mdi-timer-off-outline' : 'mdi-timer-outline'"
+                      aria-hidden="true"
+                    ></i>
+                    {{ linkBadge(share) }}
+                  </span>
+                </p>
                 <p
                   class="text-xs text-gray-500 dark:text-brand-400"
                   data-testid="owned-share-status"
                 >
-                  {{ shareStatus(share) }}
+                  {{ linkNote(share) }}
                 </p>
               </div>
             </div>
@@ -296,16 +411,95 @@ async function leaveShared(category) {
                 <span class="flex-1 min-w-0 break-all">{{ member.email }}</span>
                 <button
                   :title="`Remove ${member.email} from ${share.name}`"
-                  class="text-gray-500 hover:text-red-600 p-1"
+                  :aria-label="`Remove ${member.email} from ${share.name}`"
+                  :class="OUTLINE"
                   @click="removeOwnedMember(share, member)"
                 >
-                  <i class="mdi mdi-close" aria-hidden="true"></i><span class="sr-only">Remove</span>
+                  <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
+                  Remove
                 </button>
               </li>
             </ul>
           </div>
         </li>
       </ul>
+      <div v-else>
+        <p
+          v-if="!people.length"
+          class="text-sm text-gray-500 dark:text-brand-400"
+        >
+          Nobody has joined your shared categories yet.
+        </p>
+        <ul v-else class="divide-y divide-gray-100 dark:divide-brand-800">
+          <li
+            v-for="person in people"
+            :key="person.email"
+            class="py-3 space-y-2"
+            data-testid="share-person"
+          >
+            <div class="flex flex-col sm:flex-row sm:items-start gap-2">
+              <div class="flex-1 min-w-0 flex items-start gap-2">
+                <i
+                  class="mdi mdi-account-circle-outline text-lg leading-6 shrink-0 text-gray-500 dark:text-brand-400"
+                  aria-hidden="true"
+                ></i>
+                <div class="min-w-0">
+                  <p class="font-medium break-all">{{ person.email }}</p>
+                  <p class="text-xs text-gray-500 dark:text-brand-400">
+                    Can see {{ person.items.length }}
+                    {{ person.items.length === 1 ? "category" : "categories" }}
+                  </p>
+                </div>
+              </div>
+              <div v-if="person.items.length > 1" class="flex gap-2 shrink-0 pl-7 sm:pl-0">
+                <button
+                  :class="OUTLINE"
+                  :title="`Remove ${person.email} from every category you share`"
+                  data-testid="remove-person-everywhere"
+                  @click="removePersonEverywhere(person)"
+                >
+                  <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
+                  Remove from all
+                </button>
+              </div>
+            </div>
+            <ul class="pl-7 divide-y divide-gray-100 dark:divide-brand-800">
+              <li
+                v-for="{ share, member } in person.items"
+                :key="share.id"
+                class="py-1.5 flex items-center gap-2 text-sm"
+                data-testid="share-person-category"
+              >
+                <i
+                  :class="share.icon || 'mdi-folder'"
+                  class="mdi shrink-0"
+                  :style="`color: ${share.color || '#6B7280'}`"
+                  aria-hidden="true"
+                ></i>
+                <span class="flex-1 min-w-0 truncate">{{ share.name }}</span>
+                <button
+                  :title="`Remove ${member.email} from ${share.name}`"
+                  :aria-label="`Remove ${member.email} from ${share.name}`"
+                  :class="OUTLINE"
+                  @click="removeOwnedMember(share, member)"
+                >
+                  <i class="mdi mdi-account-remove-outline" aria-hidden="true"></i>
+                  Remove
+                </button>
+              </li>
+            </ul>
+          </li>
+        </ul>
+        <p
+          v-if="unjoinedShares.length"
+          class="pt-3 text-xs text-gray-500 dark:text-brand-400"
+          data-testid="unjoined-shares"
+        >
+          Nobody has joined
+          {{ unjoinedShares.map((s) => s.name).join(", ") }} yet. Switch to
+          By category to copy or renew its link.
+        </p>
+      </div>
     </article>
 
     <!-- Shared with you -->

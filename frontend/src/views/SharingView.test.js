@@ -27,6 +27,7 @@ describe("SharingView", () => {
   let pinia;
 
   beforeEach(() => {
+    localStorage.clear();
     pinia = createPinia();
     setActivePinia(pinia);
     useAppStore().sharedCategories = [];
@@ -273,7 +274,8 @@ describe("SharingView", () => {
       sharesApi.listOwnedShares.mockResolvedValueOnce([ended()]);
       const wrapper = mountSharing();
       await flushPromises();
-      expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("Invite link ended");
+      expect(wrapper.find('[data-testid="owned-share-badge"]').text()).toBe("Link ended");
+      expect(wrapper.find('[data-testid="owned-share-status"]').text()).toBe("Make a new link to invite someone.");
       expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="renew-share"]').text()).toContain("New link");
     });
@@ -283,7 +285,7 @@ describe("SharingView", () => {
       const wrapper = mountSharing();
       await flushPromises();
       const status = wrapper.find('[data-testid="owned-share-status"]');
-      expect(status.text()).toContain("people who joined still have access");
+      expect(status.text()).toContain("People who joined still have access");
       expect(status.classes()).not.toContain("text-red-600");
       expect(status.classes()).not.toContain("text-amber-700");
     });
@@ -305,7 +307,7 @@ describe("SharingView", () => {
       // The row is live again: copy is back, New link is gone
       expect(wrapper.find('[aria-label="Copy share link for Team"]').exists()).toBe(true);
       expect(wrapper.find('[data-testid="renew-share"]').exists()).toBe(false);
-      expect(wrapper.find('[data-testid="owned-share-status"]').text()).toContain("ends in 7 days");
+      expect(wrapper.find('[data-testid="owned-share-badge"]').text()).toBe("7 days left");
     });
 
     it("still makes the link when the browser won't copy it", async () => {
@@ -332,6 +334,71 @@ describe("SharingView", () => {
       await wrapper.findAll("button").find((b) => b.text() === "Stop sharing").trigger("click");
       expect(useDialogStore().current.message).toContain("nobody loses access");
       useDialogStore().close(false);
+    });
+  });
+
+  describe("grouping and badges", () => {
+    const soon = (d) => new Date(Date.now() + d * 86_400_000 - 1000).toISOString();
+    const shares = () => [
+      { id: 1, name: "Recipes", share_code: "a", mode: "once", expires_at: soon(5), members: [{ id: 11, email: "b@example.com" }, { id: 12, email: "a@example.com" }] },
+      { id: 2, name: "Work", share_code: "b", mode: "week", expires_at: new Date(Date.now() - 1000).toISOString(), expired: true, members: [{ id: 13, email: "a@example.com" }] },
+      { id: 3, name: "Empty", share_code: "c", mode: "once", expires_at: soon(2), members: [] },
+    ];
+
+    it("puts a badge by each name: days left, or Link ended", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce(shares());
+      const wrapper = mountSharing();
+      await flushPromises();
+      const badges = wrapper.findAll('[data-testid="owned-share-badge"]');
+      expect(badges.map((b) => b.text())).toEqual(["5 days left", "Link ended", "2 days left"]);
+      expect(badges[1].classes()).toContain("bg-amber-100");
+    });
+
+    it("removes a person with a labelled button, not a lone cross", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce(shares());
+      const wrapper = mountSharing();
+      await flushPromises();
+      const button = wrapper.find('[aria-label="Remove b@example.com from Recipes"]');
+      expect(button.text()).toBe("Remove");
+      expect(button.classes()).toContain("border");
+    });
+
+    it("groups by category first, and by person when asked, remembering the choice", async () => {
+      sharesApi.listOwnedShares.mockResolvedValue(shares());
+      const wrapper = mountSharing();
+      await flushPromises();
+      expect(wrapper.findAll('[data-testid="owned-share"]')).toHaveLength(3);
+      await wrapper.find('[data-testid="group-person"]').trigger("click");
+      const people = wrapper.findAll('[data-testid="share-person"]');
+      expect(people.map((p) => p.find("p").text())).toEqual(["a@example.com", "b@example.com"]);
+      expect(people[0].text()).toContain("Can see 2 categories");
+      expect(people[0].findAll('[data-testid="share-person-category"]').map((r) => r.text())).toEqual([
+        expect.stringContaining("Recipes"),
+        expect.stringContaining("Work"),
+      ]);
+      expect(wrapper.find('[data-testid="unjoined-shares"]').text()).toContain("Empty");
+      expect(localStorage.getItem("hiddenshelf_sharing_group")).toBe("person");
+
+      const again = mountSharing();
+      await flushPromises();
+      expect(again.find('[data-testid="group-person"]').attributes("aria-selected")).toBe("true");
+      sharesApi.listOwnedShares.mockResolvedValue([]);
+    });
+
+    it("removes a person from every category after asking", async () => {
+      sharesApi.listOwnedShares.mockResolvedValueOnce(shares());
+      localStorage.setItem("hiddenshelf_sharing_group", "person");
+      const wrapper = mountSharing();
+      await flushPromises();
+      await wrapper.find('[data-testid="remove-person-everywhere"]').trigger("click");
+      const dialog = useDialogStore();
+      expect(dialog.current.title).toBe("Remove a@example.com from everything?");
+      expect(dialog.current.message).toContain('"Recipes", "Work"');
+      dialog.close(true);
+      await flushPromises();
+      expect(sharesApi.removeMember).toHaveBeenCalledWith(1, 12);
+      expect(sharesApi.removeMember).toHaveBeenCalledWith(2, 13);
+      expect(wrapper.findAll('[data-testid="share-person"]').map((p) => p.find("p").text())).toEqual(["b@example.com"]);
     });
   });
 

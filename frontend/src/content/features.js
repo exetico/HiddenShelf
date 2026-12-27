@@ -190,7 +190,7 @@ export const FAQ = [
   },
   {
     q: "Where do I see what I share, and what is shared with me?",
-    a: "On the Sharing page: open the menu behind your initials and pick Sharing, or tap Sharing on the dashboard. It lists the categories you share with the people who joined, and the categories shared with you. You can join one with a code there too.",
+    a: "On the Sharing page: open the menu behind your initials and pick Sharing, or tap Sharing on the dashboard. It lists the categories you share with the people who joined (switch to By person to see each person and everything they can see), and the categories shared with you. You can join one with a code there too.",
   },
   {
     q: "What is a public link?",
