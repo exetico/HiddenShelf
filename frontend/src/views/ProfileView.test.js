@@ -100,6 +100,29 @@ describe("ProfileView", () => {
     });
   }
 
+  describe("Save settings", () => {
+    it("says so in a toast when saved", async () => {
+      const wrapper = mountProfile();
+      await wrapper.find('[data-testid="save-settings"]').trigger("click");
+      await flushPromises();
+      const { useToastStore } = await import("@/stores/toast");
+      const last = useToastStore().items.at(-1);
+      expect(last.message).toBe("Settings saved");
+      expect(last.type).toBe("success");
+    });
+
+    it("says so in a toast when saving fails", async () => {
+      settingsApi.update.mockRejectedValueOnce(new Error("Server is restarting"));
+      const wrapper = mountProfile();
+      await wrapper.find('[data-testid="save-settings"]').trigger("click");
+      await flushPromises();
+      const { useToastStore } = await import("@/stores/toast");
+      const last = useToastStore().items.at(-1);
+      expect(last.message).toBe("Server is restarting");
+      expect(last.type).toBe("error");
+    });
+  });
+
   describe("floating search bar setting", () => {
     const toggle = (w) => w.find('[data-testid="floating-search-switch"]');
 
@@ -118,6 +141,16 @@ describe("ProfileView", () => {
       expect(settingsApi.update).toHaveBeenLastCalledWith({ floating_search: true });
       expect(toggle(wrapper).attributes("aria-checked")).toBe("true");
       expect(useAppStore().settings.floating_search).toBe(true);
+    });
+
+    it("shows the saved setting when it loads after the page opened", async () => {
+      // A fresh load straight on Settings: the page is up before the settings
+      const wrapper = mountProfile();
+      expect(toggle(wrapper).attributes("aria-checked")).toBe("false");
+      useAppStore().settings = { brand_color: "#123456", floating_search: true };
+      await flushPromises();
+      expect(toggle(wrapper).attributes("aria-checked")).toBe("true");
+      expect(wrapper.find('input[type="color"]').element.value).toBe("#123456");
     });
 
     it("stays off when saving fails", async () => {

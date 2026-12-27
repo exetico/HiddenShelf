@@ -1,7 +1,7 @@
 <script setup>
 import { appUrl } from "@/lib/appUrl";
 import { bookmarkletHref } from "@/lib/quickAdd";
-import { ref, reactive, computed, onMounted, nextTick } from "vue";
+import { ref, reactive, computed, onMounted, nextTick, watch } from "vue";
 import { useReconnect } from "@/composables/useReconnect";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
@@ -28,6 +28,14 @@ function onBookmarkletClick() {
 const form = reactive({
   brand_color: appStore.settings.brand_color,
 });
+// Settings can arrive after this page opens (a fresh load straight on
+// /profile): show what's saved once it's in
+watch(
+  () => appStore.settings.brand_color,
+  (saved) => {
+    form.brand_color = saved;
+  },
+);
 
 // Join shared category state
 const shareCode = reactive({ code: "" });
@@ -208,21 +216,31 @@ const deleteProgressPercent = ref(0);
 const showDeleteModal = ref(false);
 const deleteConfirmInput = ref("");
 
+const savingSettings = ref(false);
 async function saveSettings() {
-  await appStore.updateSettings({
-    brand_color: form.brand_color,
-  });
+  savingSettings.value = true;
+  try {
+    await appStore.updateSettings({
+      brand_color: form.brand_color,
+    });
+    toastStore.success("Settings saved");
+  } catch (e) {
+    toastStore.error(e?.message || "Couldn't save your settings");
+  } finally {
+    savingSettings.value = false;
+  }
 }
 
-// Saved as soon as you flip it, like any switch
-const floatingSearch = ref(appStore.settings.floating_search === true);
+// Saved as soon as you flip it, like any switch. Always reads the saved
+// setting, so the switch can't show off while the bar is on.
+const floatingSearch = computed(() => appStore.settings?.floating_search === true);
 const savingFloating = ref(false);
 async function toggleFloatingSearch() {
   const next = !floatingSearch.value;
   savingFloating.value = true;
   try {
     await appStore.updateSettings({ floating_search: next });
-    floatingSearch.value = appStore.settings.floating_search === true;
+    toastStore.success(next ? "Floating search bar on" : "Floating search bar off");
   } catch (e) {
     // The switch stays where it was
     toastStore.error(e?.message || "Couldn't save the setting");
@@ -413,7 +431,9 @@ const deleteBackdrop = backdropClose(() => (showDeleteModal.value = false));
 
       <button
         title="Save your settings"
-        class="px-4 py-2 rounded-md bg-brand-600 text-white hover:bg-brand-700"
+        class="px-4 py-2 rounded-md bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-60"
+        :disabled="savingSettings"
+        data-testid="save-settings"
         @click="saveSettings"
       >
         Save settings
